@@ -88,7 +88,28 @@ export function useLibrary(userId: string) {
     await supabase.from("outputs").update({ last_cooked_on: on }).eq("id", id);
   }, []);
 
-  return { ...lib, refresh, setOutputStatus, markCooked };
+  /** Changes a draft's text, e.g. ticking a step of a plan. */
+  const setOutputContent = useCallback(async (id: string, content: string) => {
+    setLib((l) => ({ ...l, outputs: l.outputs.map((o) => (o.id === id ? { ...o, content } : o)) }));
+    await supabase.from("outputs").update({ content }).eq("id", id);
+  }, []);
+
+  /** Copies a recipe from the built-in book into their own Recipes folder, so daily meal ideas can pick it. */
+  const saveRecipe = useCallback(
+    async (title: string, content: string): Promise<string | null> => {
+      let folderId = lib.folders.find((f) => f.name.toLowerCase() === "recipes")?.id ?? null;
+      if (!folderId) {
+        const { data } = await supabase.from("folders").insert({ name: "Recipes", kind: "general", area: "home_family" }).select("id").single();
+        folderId = (data as { id: string } | null)?.id ?? null;
+      }
+      const { data, error } = await supabase.from("outputs").insert({ folder_id: folderId, type: "recipe", title, content }).select("id").single();
+      await refresh();
+      return error ? null : (data as { id: string }).id;
+    },
+    [lib.folders, refresh],
+  );
+
+  return { ...lib, refresh, setOutputStatus, markCooked, setOutputContent, saveRecipe };
 }
 
 export const OUTPUT_ICON: Record<OutputType, string> = {

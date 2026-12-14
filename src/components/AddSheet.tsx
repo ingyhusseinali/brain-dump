@@ -11,7 +11,7 @@ const TYPES = [
 ] as const;
 
 /** The + button's sheet: type or say anything; picking a type is optional and just helps Claude file it. */
-export function AddSheet({ onClose }: { onClose: () => void }) {
+export function AddSheet({ onClose, listen }: { onClose: () => void; listen?: boolean }) {
   const [hint, setHint] = useState<string | undefined>();
   return (
     <div className="add-sheet" role="dialog" aria-modal="true" aria-labelledby="add-title">
@@ -24,7 +24,7 @@ export function AddSheet({ onClose }: { onClose: () => void }) {
           <span />
         </header>
         <p className="add-q">What's on your mind?</p>
-        <Capture hint={hint} onSaved={onClose} autoFocus />
+        <Capture hint={hint} onSaved={onClose} autoFocus={!listen} autoListen={listen} />
         <div className="type-grid" role="group" aria-label="What is it? (optional)">
           {TYPES.map(([label, icon]) => (
             <button

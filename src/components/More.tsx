@@ -1,6 +1,8 @@
-type Dest = "folders" | "money" | "settings";
+type Dest = "folders" | "money" | "settings" | "routines" | "recipes";
 
 const ROWS: [Dest, string, string, string][] = [
+  ["routines", "🔁", "Habits & reminders", "Daily habits, repeating reminders and medications"],
+  ["recipes", "🍳", "Recipes", "Egyptian favourites, quick meals and your saved recipes"],
   ["folders", "📁", "Folders", "Classes, projects and what Claude prepared"],
   ["money", "💰", "Money", "Spending, budget and savings goals"],
   ["settings", "⚙️", "Settings", "Reminders, prayer, Quran and your day"],

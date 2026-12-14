@@ -10,10 +10,12 @@ interface Props {
   onClose: () => void;
   onDone: () => void;
   onCooked?: () => void;
+  onSave?: () => Promise<void>;
 }
 
 /** Full-screen view of one draft: a slide presenter, an email ready to send, or a document. */
-export function OutputView({ output, folderName, onClose, onDone, onCooked }: Props) {
+export function OutputView({ output, folderName, onClose, onDone, onCooked, onSave }: Props) {
+  const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
   const [presenting, setPresenting] = useState(false);
 
@@ -47,9 +49,21 @@ export function OutputView({ output, folderName, onClose, onDone, onCooked }: Pr
       <div className="sheet-body">
         <p className="eyebrow">{OUTPUT_LABEL[output.type]}</p>
         <h1 dir="auto">{output.title}</h1>
-        <p className="muted">Updated {new Date(output.updated_at).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}</p>
+        {onSave ? null : <p className="muted">Updated {new Date(output.updated_at).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}</p>}
 
         <div className="row-actions">
+          {onSave && (
+            <button
+              className="primary"
+              disabled={saved}
+              onClick={() => {
+                setSaved(true);
+                void onSave();
+              }}
+            >
+              {saved ? "Saved to your recipes ⭐" : "⭐ Save to my recipes"}
+            </button>
+          )}
           {output.type === "slides" && (
             <button className="primary" onClick={() => setPresenting(true)}>
               ▶ Present

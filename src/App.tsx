@@ -20,17 +20,27 @@ import { Settings } from "./components/Settings";
 import { Calendar } from "./components/Calendar";
 import { Money } from "./components/Money";
 import { useMoney } from "./lib/money";
+import { useRoutines } from "./lib/routines";
+import { useWins } from "./lib/wins";
+import { useSortingHealth } from "./lib/health";
+import { confettiAtTap, cheer } from "./lib/confetti";
+import { saveDump } from "./lib/dumps";
+import { Routines } from "./components/Routines";
+import { Recipes } from "./components/Recipes";
+import type { BookRecipe } from "./lib/recipeBook";
+import type { Output } from "./lib/library";
 
-type View = "today" | "lists" | "calendar" | "more" | "folders" | "money" | "settings";
+type View = "today" | "lists" | "calendar" | "more" | "folders" | "money" | "settings" | "routines" | "recipes";
+const VIEWS: View[] = ["lists", "calendar", "more", "folders", "money", "settings", "routines", "recipes"];
 
 function initialView(): View {
   const v = new URLSearchParams(location.search).get("view");
   if (v === "all") return "lists";
-  return v === "calendar" || v === "folders" || v === "money" || v === "settings" || v === "lists" || v === "more" ? v : "today";
+  return VIEWS.includes(v as View) ? (v as View) : "today";
 }
 
 // Which bottom tab a screen belongs to.
-const TAB_OF: Record<View, View> = { today: "today", lists: "lists", calendar: "calendar", more: "more", folders: "more", money: "more", settings: "more" };
+const TAB_OF: Record<View, View> = { today: "today", lists: "lists", calendar: "calendar", more: "more", folders: "more", money: "more", settings: "more", routines: "more", recipes: "more" };
 
 export function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -59,7 +69,11 @@ function SignedIn({ userId, email }: { userId: string; email: string }) {
   const [view, setViewRaw] = useState<View>(initialView);
   const [list, setList] = useState<{ spec: ListSpec; from: View } | null>(null);
   const [folderId, setFolderId] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  // ?add=1 opens the + sheet, ?add=voice also starts listening (for the iPhone shortcut).
+  const [adding, setAdding] = useState(() => !!new URLSearchParams(location.search).get("add"));
+  const [listen] = useState(() => new URLSearchParams(location.search).get("add") === "voice");
+  const [toast, setToast] = useState<string | null>(null);
+  const [bookRecipe, setBookRecipe] = useState<BookRecipe | null>(null);
   const setView = (v: View) => {
     setList(null);
     setFolderId(null);
@@ -76,6 +90,47 @@ function SignedIn({ userId, email }: { userId: string; email: string }) {
   const library = useLibrary(userId);
   const profileState = useProfile(userId);
   const money = useMoney(userId);
+  const routines = useRoutines(userId);
+  const wins = useWins(brain.items);
+  const health = useSortingHealth(brain.unsorted, brain.refresh);
+
+  const flash = (text: string) => {
+    setToast(text);
+    setTimeout(() => setToast((t) => (t === text ? null : t)), 2200);
+  };
+  // Every tick gets a little burst of colour and a cheer.
+  const cheeringBrain = {
+    ...brain,
+    actions: {
+      ...brain.actions,
+      done: (id: string) => {
+        confettiAtTap();
+        flash(cheer());
+        return brain.actions.done(id);
+      },
+    },
+  };
+  const toggleRoutine = (id: string) => {
+    void routines.toggle(id).then((on) => {
+      if (on) {
+        confettiAtTap();
+        flash(cheer());
+      }
+    });
+  };
+
+  // ?capture=… saves a thought straight away: the iPhone shortcut dictates it, then opens this link.
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const text = params.get("capture")?.trim();
+    if (params.has("capture") || params.has("add")) {
+      params.delete("capture");
+      params.delete("add");
+      history.replaceState(null, "", `${location.pathname}${params.size ? `?${params}` : ""}`);
+    }
+    if (!text) return;
+    void saveDump(text.slice(0, 5000), "voice").then((r) => flash(r === "saved" ? `Saved: "${text.slice(0, 40)}${text.length > 40 ? "…" : ""}" ✓` : "Saved on this phone, it syncs when you're online ✓"));
+  }, []);
   const [outputId, setOutputId] = useState<string | null>(() => new URLSearchParams(location.search).get("output"));
   const output = library.outputs.find((o) => o.id === outputId);
 
@@ -91,6 +146,24 @@ function SignedIn({ userId, email }: { userId: string; email: string }) {
     workers?.addEventListener("message", onMessage);
     return () => workers?.removeEventListener("message", onMessage);
   }, []);
+
+  if (bookRecipe) {
+    const fake: Output = {
+      id: `book-${bookRecipe.slug}`, folder_id: null, type: "recipe", title: bookRecipe.title, content: bookRecipe.content,
+      email_to: null, email_subject: null, email_account: null, status: "draft", created_at: "", updated_at: new Date().toISOString(),
+    };
+    return (
+      <OutputView
+        output={fake}
+        folderName="Recipe book"
+        onClose={() => setBookRecipe(null)}
+        onDone={() => setBookRecipe(null)}
+        onSave={async () => {
+          await library.saveRecipe(bookRecipe.title, bookRecipe.content);
+        }}
+      />
+    );
+  }
 
   if (output) {
     return (
@@ -115,10 +188,14 @@ function SignedIn({ userId, email }: { userId: string; email: string }) {
   return (
     <>
       <main>
-        {list && <ListView spec={list.spec} brain={brain} onBack={() => setList(null)} />}
+        {list && <ListView spec={list.spec} brain={cheeringBrain} onBack={() => setList(null)} />}
+        {!list && view === "routines" && <Routines state={routines} onBack={() => setView("more")} />}
+        {!list && view === "recipes" && (
+          <Recipes outputs={library.outputs} onOpenOutput={setOutputId} onOpenBook={setBookRecipe} onBack={() => setView("more")} />
+        )}
         {!list && view === "today" && (
           <Today
-            brain={brain}
+            brain={cheeringBrain}
             today={today}
             library={library}
             profileState={profileState}
@@ -127,6 +204,11 @@ function SignedIn({ userId, email }: { userId: string; email: string }) {
             onOpenList={openList}
             onOpenSettings={() => setView("settings")}
             onAdd={() => setAdding(true)}
+            routines={routines}
+            wins={wins}
+            health={health}
+            onOpenRoutines={() => setView("routines")}
+            onToggleRoutine={toggleRoutine}
           />
         )}
         {!list && view === "lists" && (
@@ -166,7 +248,12 @@ function SignedIn({ userId, email }: { userId: string; email: string }) {
           +
         </button>
       )}
-      {adding && <AddSheet onClose={() => setAdding(false)} />}
+      {adding && <AddSheet listen={listen} onClose={() => setAdding(false)} />}
+      {toast && (
+        <p className="cheer-toast" role="status">
+          {toast}
+        </p>
+      )}
       <nav className="tabs" aria-label="Sections">
         {(
           [
