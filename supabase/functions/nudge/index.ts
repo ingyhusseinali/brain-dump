@@ -262,6 +262,45 @@ async function runForUser(profile: FullProfile, items: Item[], now: Date) {
       });
     }
   }
+
+  if (!quiet && !holdForPrayer) await sendRoutineReminders(userId, profile.timezone, today, now);
+}
+
+const ROUTINE_LINES: Record<string, string[]> = {
+  medication: ["Your daily dose, then back to your day. 💊", "Quick one: take it now so you don't have to remember later.", "Tap ✓ in the app once it's done."],
+  habit: ["Tiny step, big streak. 🌱", "Two minutes is enough.", "Keep the streak going 🔥"],
+  reminder: ["Your repeating reminder. 🔁", "Today's the day for this one.", "Tick it off in the app when done."],
+};
+
+/** Repeating reminders, habits and medications with a time: one push on their days, unless already ticked. */
+async function sendRoutineReminders(userId: string, timeZone: string, today: string, now: Date) {
+  const { data: routines, error } = await db
+    .from("routines")
+    .select("id, title, kind, days, at_minute, dose, last_nudged_on")
+    .eq("user_id", userId)
+    .eq("active", true)
+    .not("at_minute", "is", null);
+  if (error || !routines?.length) return; // table not there yet, or nothing timed
+  const weekday = new Date(`${today}T12:00:00Z`).getUTCDay();
+  const minutes = localMinutes(now, timeZone);
+  const due = routines.filter(
+    (r) => r.days.includes(weekday) && r.last_nudged_on !== today && minutes >= r.at_minute && minutes < r.at_minute + 60,
+  );
+  if (!due.length) return;
+  const { data: checks } = await db.from("routine_checks").select("routine_id").eq("user_id", userId).eq("on_date", today);
+  const ticked = new Set((checks ?? []).map((c) => c.routine_id));
+  for (const r of due) {
+    await db.from("routines").update({ last_nudged_on: today }).eq("id", r.id);
+    if (ticked.has(r.id)) continue;
+    const lines = ROUTINE_LINES[r.kind] ?? ROUTINE_LINES.reminder;
+    const icon = r.kind === "medication" ? "💊" : r.kind === "habit" ? "🌱" : "🔁";
+    await sendToUser(db, userId, {
+      title: `${icon} ${r.title}${r.dose ? ` · ${r.dose}` : ""}`,
+      body: lines[Math.floor(Math.random() * lines.length)],
+      url: "?view=today",
+      tag: `routine-${r.id}`,
+    });
+  }
 }
 
 async function sendLearningBite(userId: string, items: Item[], now: Date, aboutMe: string, studyTopics: string) {

@@ -20,7 +20,7 @@ function savedLang(): string {
 export const FREE_MODE = import.meta.env.VITE_FREE_MODE === "1";
 
 /** hint: what the person said this is ("Task", "Worry"…), passed to Claude with the text. */
-export function Capture({ hint, onSaved, autoFocus }: { hint?: string; onSaved?: () => void; autoFocus?: boolean } = {}) {
+export function Capture({ hint, onSaved, autoFocus, autoListen }: { hint?: string; onSaved?: () => void; autoFocus?: boolean; autoListen?: boolean } = {}) {
   const [text, setText] = useState("");
   const [images, setImages] = useState<string[]>([]);
   const [usedVoice, setUsedVoice] = useState(false);
@@ -34,6 +34,12 @@ export function Capture({ hint, onSaved, autoFocus }: { hint?: string; onSaved?:
     setUsedVoice(true);
     setText((t) => (t ? `${t.trimEnd()} ${phrase}` : phrase));
   }, lang);
+
+  // Opened from the iPhone shortcut: start listening straight away where the browser allows it.
+  useEffect(() => {
+    if (autoListen && speech.supported) speech.start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const sync = () => void flushQueue().then(() => setQueued(queuedCount()));

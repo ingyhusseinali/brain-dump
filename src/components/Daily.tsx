@@ -15,7 +15,7 @@ const PRAYERS = [
   ["isha", "Isha"],
 ] as const;
 
-function nextPrayer(lat: number, lng: number): { name: string; at: Date } | null {
+export function nextPrayer(lat: number, lng: number): { name: string; at: Date } | null {
   const now = new Date();
   for (const day of [now, new Date(now.getTime() + 86_400_000)]) {
     const t = new PrayerTimes(new Coordinates(lat, lng), day, CalculationMethod.Egyptian());
@@ -25,7 +25,6 @@ function nextPrayer(lat: number, lng: number): { name: string; at: Date } | null
 }
 
 const fmtDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
-const fmtTime = (d: Date) => d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
 /** Quran, prayer and cycle: small, calm cards that need one tap at most. */
 export function Daily({ state, outputs, onOpenOutput }: { state: ProfileState; outputs: Output[]; onOpenOutput: (id: string) => void }) {
@@ -42,10 +41,6 @@ export function Daily({ state, outputs, onOpenOutput }: { state: ProfileState; o
   const period = profile.cycle_tracking && onPeriod(cycles, today);
   const window = profile.cycle_tracking ? fertileWindow(cycles, today) : null;
   const readToday = profile.quran_last_read === today;
-  const prayer =
-    profile.prayer_reminders && !period && profile.latitude !== null && profile.longitude !== null
-      ? nextPrayer(profile.latitude, profile.longitude)
-      : null;
   const lastStart = cycles.find((c) => c.started_on <= today);
 
   return (
@@ -91,12 +86,6 @@ export function Daily({ state, outputs, onOpenOutput }: { state: ProfileState; o
         />
       )}
 
-      {prayer && (
-        <div className="daily-card daily-prayer">
-          <p className="daily-title">🕌 Next: {prayer.name}</p>
-          <p className="muted small">{fmtTime(prayer.at)}</p>
-        </div>
-      )}
 
       {profile.cycle_tracking && (
         <div className="daily-card daily-cycle">
@@ -108,14 +97,14 @@ export function Daily({ state, outputs, onOpenOutput }: { state: ProfileState; o
               </>
             ) : window && today >= window.start && today <= window.end ? (
               <>
-                <p className="daily-title">🌸 Likely fertile days</p>
+                <p className="daily-title">🌸 Likely fertile days{lastStart ? ` · cycle day ${daysBetween(lastStart.started_on, today) + 1}` : ""}</p>
                 <p className="muted small">
                   {fmtDay(window.start)} to {fmtDay(window.end)}, ovulation around {fmtDay(window.ovulation)}. An estimate.
                 </p>
               </>
             ) : window && today < window.start ? (
               <>
-                <p className="daily-title">🌸 Fertile window</p>
+                <p className="daily-title">🌸 Fertile window{lastStart ? ` · cycle day ${daysBetween(lastStart.started_on, today) + 1}` : ""}</p>
                 <p className="muted small">
                   Likely from {fmtDay(window.start)} ({daysBetween(today, window.start)} days). An estimate.
                 </p>
