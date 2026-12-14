@@ -9,7 +9,7 @@ import { useLibrary } from "./lib/library";
 import { useProfile } from "./lib/profile";
 import { Folders } from "./components/Folders";
 import { OutputView } from "./components/OutputView";
-import { Login } from "./components/Login";
+import { Login, NewPassword } from "./components/Login";
 import { Today } from "./components/Today";
 import { Lists } from "./components/Lists";
 import { ListView } from "./components/ListView";
@@ -42,13 +42,20 @@ function initialView(): View {
 // Which bottom tab a screen belongs to.
 const TAB_OF: Record<View, View> = { today: "today", lists: "lists", calendar: "calendar", more: "more", folders: "more", money: "more", settings: "more", routines: "more", recipes: "more" };
 
+// Opened from a password reset email: the link carries type=recovery.
+const openedFromReset = /type=recovery/.test(location.hash + location.search);
+
 export function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
+  const [resetting, setResetting] = useState(openedFromReset);
 
   useEffect(() => {
     void registerServiceWorker();
     void supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
+    const { data } = supabase.auth.onAuthStateChange((event, s) => {
+      if (event === "PASSWORD_RECOVERY") setResetting(true);
+      setSession(s);
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 
@@ -62,6 +69,7 @@ export function App() {
   }
   if (session === undefined) return null;
   if (!session) return <Login />;
+  if (resetting) return <NewPassword onDone={() => setResetting(false)} />;
   return <SignedIn userId={session.user.id} email={session.user.email ?? ""} />;
 }
 
